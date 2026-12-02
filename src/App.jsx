@@ -12,7 +12,7 @@ import { useAuth } from './AuthContext';
 function BrandMark() {
   return (
     <span className='brand-mark' aria-hidden='true'>
-      <svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2'>
+      <svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2.2'>
         <path d='M12 2v20M4.93 7l14.14 10M19.07 7L4.93 17' strokeLinecap='round' />
       </svg>
     </span>
@@ -20,10 +20,39 @@ function BrandMark() {
 }
 
 export default function App() {
-  const { user, logout } = useAuth();
+  const { user, updateName, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [nameInput, setNameInput] = useState('');
+  const [profileError, setProfileError] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
 
   const closeMenu = () => setMenuOpen(false);
+
+  function openProfile() {
+    setNameInput(user?.name || '');
+    setProfileError('');
+    setProfileOpen(true);
+    closeMenu();
+  }
+
+  async function handleSaveProfile(e) {
+    e.preventDefault();
+    if (!nameInput.trim()) {
+      setProfileError('Display name cannot be empty.');
+      return;
+    }
+    setSavingProfile(true);
+    setProfileError('');
+    try {
+      await updateName(nameInput.trim());
+      setProfileOpen(false);
+    } catch (err) {
+      setProfileError(err.message);
+    } finally {
+      setSavingProfile(false);
+    }
+  }
 
   return (
     <div className='app-shell'>
@@ -64,10 +93,15 @@ export default function App() {
             <div className='nav-auth'>
               {user ? (
                 <>
-                  <span className='user-pill'>
+                  <button
+                    type='button'
+                    className='user-pill'
+                    onClick={openProfile}
+                    title='Edit display name'
+                  >
                     <span>{user.name}</span>
                     <span className='user-role'>{user.role}</span>
-                  </span>
+                  </button>
                   <button
                     type='button'
                     className='btn btn-ghost btn-sm'
@@ -122,10 +156,60 @@ export default function App() {
         />
       </Routes>
 
+      {profileOpen && user && (
+        <div
+          className='modal-backdrop'
+          role='dialog'
+          aria-modal='true'
+          aria-labelledby='profile-modal-title'
+          onClick={() => setProfileOpen(false)}
+        >
+          <form
+            className='modal-card'
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveProfile}
+          >
+            <div className='card-top'>
+              <h2 id='profile-modal-title' style={{ margin: 0, fontSize: '1.15rem' }}>
+                Profile settings
+              </h2>
+              <span className='badge'>{user.role}</span>
+            </div>
+            <p className='muted' style={{ margin: 0 }}>{user.email}</p>
+            <label className='field'>
+              Display name
+              <input
+                className='input'
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                autoFocus
+              />
+            </label>
+            {profileError && (
+              <div role='alert' className='alert alert-error' style={{ marginBottom: 0 }}>
+                <span>{profileError}</span>
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type='button'
+                className='btn btn-secondary btn-sm'
+                onClick={() => setProfileOpen(false)}
+              >
+                Cancel
+              </button>
+              <button type='submit' className='btn btn-primary btn-sm' disabled={savingProfile}>
+                {savingProfile ? 'Saving...' : 'Save name'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <footer className='footer'>
         <div className='footer-inner'>
-          <span>CampusConnect</span>
-          <span>Winter Minimalism · Content-first campus portal</span>
+          <span>CampusConnect · Alpine Winter Edition</span>
+          <span>Events, RSVPs &amp; ML Placement Forecasting</span>
         </div>
       </footer>
     </div>

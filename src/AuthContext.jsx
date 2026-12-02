@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { getToken, saveToken, clearToken, loginUser, registerUser, getMe } from './api';
+import { getToken, saveToken, clearToken, loginUser, registerUser, getMe, updateMe } from './api';
 
 const AuthContext = createContext(null);
 
@@ -36,13 +36,19 @@ export function AuthProvider({ children }) {
     setUser(data.user);
   }
 
+  async function updateName(name) {
+    const updated = await updateMe(name);
+    setUser(updated);
+    return updated;
+  }
+
   function logout() {
     clearToken();
     setUser(null);
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, updateName, logout }}>
       {children}
     </AuthContext.Provider>
   );

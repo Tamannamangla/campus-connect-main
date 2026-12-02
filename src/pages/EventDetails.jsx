@@ -14,6 +14,7 @@ export default function EventDetails() {
   const [isRegistered, setIsRegistered] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState({ title: '', club: '', category: 'Tech', date: '', seats: '' });
@@ -98,10 +99,19 @@ export default function EventDetails() {
     }
   }
 
+  function handleCopyLink() {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(window.location.href).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      });
+    }
+  }
+
   if (loading) {
     return (
       <main className='container'>
-        <div className='skeleton' style={{ height: 280, maxWidth: 720, borderRadius: 12 }} />
+        <div className='skeleton' style={{ height: 280, maxWidth: 740, borderRadius: 12 }} />
       </main>
     );
   }
@@ -126,13 +136,13 @@ export default function EventDetails() {
       <Link to='/' className='back-link'>← Back to events</Link>
 
       {error && (
-        <div role='alert' className='alert alert-error' style={{ maxWidth: 720 }}>
+        <div role='alert' className='alert alert-error' style={{ maxWidth: 740 }}>
           <span>{error}</span>
         </div>
       )}
 
       {notice && (
-        <div role='status' className='alert alert-success' style={{ maxWidth: 720 }}>
+        <div role='status' className='alert alert-success' style={{ maxWidth: 740 }}>
           <span>{notice}</span>
         </div>
       )}
@@ -140,13 +150,18 @@ export default function EventDetails() {
       <article className='card details-card'>
         <div className='card-top'>
           <span className='badge'>{event.category}</span>
-          {isRegistered ? (
-            <span className='status-pill status-registered'>Registered</span>
-          ) : isSoldOut ? (
-            <span className='status-pill status-full'>Sold out</span>
-          ) : (
-            <span className='status-pill'>{seatsLeft} seats available</span>
-          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button type='button' className='btn btn-ghost btn-sm' onClick={handleCopyLink}>
+              {copied ? 'Copied link' : 'Share'}
+            </button>
+            {isRegistered ? (
+              <span className='status-pill status-registered'>Registered</span>
+            ) : isSoldOut ? (
+              <span className='status-pill status-full'>Sold out</span>
+            ) : (
+              <span className='status-pill'>{seatsLeft} seats available</span>
+            )}
+          </div>
         </div>
 
         <h1>{event.title}</h1>

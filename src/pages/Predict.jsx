@@ -19,11 +19,44 @@ function readError(data) {
   return data.detail || 'Something went wrong';
 }
 
+function GaugeRing({ percent, isLikely }) {
+  const radius = 38;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (percent / 100) * circumference;
+
+  return (
+    <svg className='gauge-ring' viewBox='0 0 96 96' aria-hidden='true'>
+      <circle
+        cx='48'
+        cy='48'
+        r={radius}
+        fill='none'
+        stroke='var(--bg-subtle)'
+        strokeWidth='9'
+      />
+      <circle
+        cx='48'
+        cy='48'
+        r={radius}
+        fill='none'
+        stroke={isLikely ? 'var(--success)' : 'var(--warning)'}
+        strokeWidth='9'
+        strokeLinecap='round'
+        strokeDasharray={circumference}
+        strokeDashoffset={dashOffset}
+        transform='rotate(-90 48 48)'
+        style={{ transition: 'stroke-dashoffset 300ms ease' }}
+      />
+    </svg>
+  );
+}
+
 export default function Predict() {
   const [form, setForm] = useState(DEFAULT_FORM);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [slow, setSlow] = useState(false);
 
   function updateField(name, value) {
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -37,6 +70,7 @@ export default function Predict() {
       return;
     }
     setLoading(true);
+    const slowTimer = setTimeout(() => setSlow(true), 4000);
     try {
       const res = await fetch(`${ML_URL}/predict`, {
         method: 'POST',
@@ -58,12 +92,21 @@ export default function Predict() {
           : err.message
       );
     } finally {
+      clearTimeout(slowTimer);
+      setSlow(false);
       setLoading(false);
     }
   }
 
   const percent = result ? Math.round(result.placed_probability * 100) : 0;
   const isLikely = result?.label === 'likely';
+
+  const factors = [
+    { label: 'CGPA', val: `${form.cgpa}/10`, pct: Math.min(100, Math.round((Number(form.cgpa) / 10) * 100)) },
+    { label: 'Internships', val: `${form.internships}/10`, pct: Math.min(100, Math.round((Number(form.internships) / 10) * 100)) },
+    { label: 'Projects', val: `${form.projects}/20`, pct: Math.min(100, Math.round((Number(form.projects) / 20) * 100)) },
+    { label: 'Coding score', val: `${form.coding_score}/100`, pct: Math.min(100, Number(form.coding_score)) },
+  ];
 
   return (
     <main className='container'>
@@ -212,6 +255,12 @@ export default function Predict() {
             />
           </div>
 
+          {loading && slow && (
+            <p className='muted' style={{ margin: 0 }}>
+              Waking up the server (free hosting sleeps when idle). This can take up to a minute...
+            </p>
+          )}
+
           {error && (
             <div role='alert' className='alert alert-error' style={{ marginBottom: 0 }}>
               <span>{error}</span>
@@ -233,28 +282,34 @@ export default function Predict() {
                 </span>
               </div>
 
-              <div>
-                <div className='muted' style={{ fontSize: 13 }}>Estimated placement probability</div>
-                <div className='result-score'>{percent}%</div>
+              <div className='gauge-row'>
+                <GaugeRing percent={percent} isLikely={isLikely} />
+                <div>
+                  <div className='muted' style={{ fontSize: 13 }}>Placement likelihood</div>
+                  <div className='result-score'>{percent}%</div>
+                </div>
               </div>
 
-              <div className='bar bar--lg' aria-hidden='true'>
-                <div
-                  className={`bar-fill ${isLikely ? 'bar-fill--success' : ''}`}
-                  style={{ width: `${percent}%` }}
-                />
+              <div className='factor-list'>
+                {factors.map((f) => (
+                  <div key={f.label} className='factor-item'>
+                    <div className='capacity-row'>
+                      <span>{f.label}</span>
+                      <span>{f.val}</span>
+                    </div>
+                    <div className='bar' aria-hidden='true'>
+                      <div className='bar-fill' style={{ width: `${f.pct}%` }} />
+                    </div>
+                  </div>
+                ))}
               </div>
-
-              <p className='muted' style={{ margin: 0 }}>
-                Based on CGPA {form.cgpa}, {form.internships} internship(s), {form.projects} project(s), and coding score {form.coding_score}.
-              </p>
             </>
           ) : (
-            <div style={{ display: 'grid', gap: 8 }}>
+            <div style={{ display: 'grid', gap: 10 }}>
               <span className='badge' style={{ width: 'fit-content' }}>Ready</span>
               <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Awaiting input</h2>
               <p className='muted' style={{ margin: 0 }}>
-                Adjust the sliders or choose a quick profile, then select <strong>Run prediction</strong> to view the model score.
+                Adjust the sliders or pick a quick profile, then click <strong>Run prediction</strong> to view the model probability ring and factor breakdown.
               </p>
             </div>
           )}

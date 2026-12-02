@@ -1,14 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { getEvents, getMyRsvps, rsvpEvent, cancelRsvp } from '../api';
 import { useAuth } from '../AuthContext';
 import EventCard from '../components/EventCard';
 import StatCard from '../components/StatCard';
+import { formatEventDate } from '../utils/format';
 
 const categories = ['All', 'Tech', 'Cultural', 'Sports'];
 
 export default function Home() {
   const { user } = useAuth();
+  const location = useLocation();
   const [events, setEvents] = useState([]);
   const [myIds, setMyIds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -20,6 +22,7 @@ export default function Home() {
   const [category, setCategory] = useState('All');
   const [onlyMine, setOnlyMine] = useState(false);
   const [sortBy, setSortBy] = useState('date');
+  const [viewMode, setViewMode] = useState('grid');
 
   const loadData = useCallback(async () => {
     try {
@@ -96,6 +99,9 @@ export default function Home() {
   }
 
   const query = search.trim().toLowerCase();
+  const sortedByDate = [...events].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const spotlight = sortedByDate.find((e) => e.seats - e.registered > 0) || sortedByDate[0] || null;
+
   const filtered = events
     .filter((e) => {
       const matchesQuery =
@@ -117,16 +123,12 @@ export default function Home() {
     });
 
   const hasActiveFilters = Boolean(query || category !== 'All' || onlyMine);
+  const totalOpenSeats = events.reduce((sum, e) => sum + Math.max(0, e.seats - e.registered), 0);
 
   if (loading) {
     return (
       <main className='container'>
-        <div className='page-header'>
-          <div>
-            <span className='eyebrow'>Campus Directory</span>
-            <h1>Upcoming Events</h1>
-          </div>
-        </div>
+        <div className='skeleton' style={{ height: 185, borderRadius: 16, marginBottom: 22 }} />
         <section className='stats'>
           <div className='skeleton' style={{ height: 78 }} />
           <div className='skeleton' style={{ height: 78 }} />
@@ -163,20 +165,45 @@ export default function Home() {
 
   return (
     <main className='container'>
-      <div className='page-header'>
-        <div>
-          <span className='eyebrow'>Campus Directory</span>
-          <h1>Upcoming Events</h1>
-          <p className='subtitle'>
-            Browse club sessions, workshops, and tournaments across campus with live seat availability.
+      <section className='hero-banner' aria-label='Campus overview'>
+        <div className='hero-content'>
+          <span className='hero-eyebrow'>Winter Term · Campus Portal</span>
+          <h1>Discover &amp; reserve campus events</h1>
+          <p className='hero-subtitle'>
+            Explore workshops, club showcases, and tournaments with real-time seat availability, or estimate placement readiness with our ML service.
           </p>
+          <div className='hero-actions'>
+            <Link to='/predict' className='btn btn-light btn-sm'>
+              Open Placement Predictor
+            </Link>
+            {user && user.role === 'admin' ? (
+              <Link to='/create' className='btn btn-frost btn-sm'>
+                + Publish event
+              </Link>
+            ) : !user ? (
+              <Link to='/login' state={{ from: location.pathname }} className='btn btn-frost btn-sm'>
+                Sign in to RSVP
+              </Link>
+            ) : null}
+          </div>
         </div>
-        {user && user.role === 'admin' && (
-          <Link to='/create' className='btn btn-primary'>
-            + Create event
-          </Link>
+
+        {spotlight && (
+          <div className='hero-spotlight'>
+            <span className='hero-spotlight-label'>Next Up · {spotlight.category}</span>
+            <h2 className='hero-spotlight-title'>{spotlight.title}</h2>
+            <div className='hero-spotlight-meta tabular'>
+              {spotlight.club} · {formatEventDate(spotlight.date)} ·{' '}
+              {Math.max(0, spotlight.seats - spotlight.registered)} seats left
+            </div>
+            <div style={{ marginTop: 4 }}>
+              <Link to={`/events/${spotlight.id}`} className='btn btn-frost btn-sm'>
+                View event →
+              </Link>
+            </div>
+          </div>
         )}
-      </div>
+      </section>
 
       {notice && (
         <div role='status' className={`alert alert-${notice.type}`}>
@@ -194,7 +221,7 @@ export default function Home() {
 
       <section className='stats' aria-label='Event summary'>
         <StatCard label='Total events' value={events.length} />
-        <StatCard label='Showing' value={filtered.length} />
+        <StatCard label='Open seats campus-wide' value={totalOpenSeats} />
         <StatCard
           label={user ? 'My RSVPs (click to filter)' : 'My RSVPs'}
           value={myIds.length}
@@ -263,6 +290,23 @@ export default function Home() {
           <option value='seats'>Sort: Most seats left</option>
           <option value='title'>Sort: Title A–Z</option>
         </select>
+
+        <div className='view-toggle' role='group' aria-label='View layout'>
+          <button
+            type='button'
+            className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`}
+            onClick={() => setViewMode('grid')}
+          >
+            Grid
+          </button>
+          <button
+            type='button'
+            className={`view-btn ${viewMode === 'list' ? 'active' : ''}`}
+            onClick={() => setViewMode('list')}
+          >
+            Schedule
+          </button>
+        </div>
       </section>
 
       {filtered.length === 0 ? (
@@ -279,7 +323,7 @@ export default function Home() {
             </button>
           )}
         </div>
-      ) : (
+      ) : viewMode === 'grid' ? (
         <section className='grid' aria-label='Events list'>
           {filtered.map((e) => (
             <EventCard
@@ -290,6 +334,49 @@ export default function Home() {
               onToggle={user ? toggleRegister : null}
             />
           ))}
+        </section>
+      ) : (
+        <section className='schedule-list' aria-label='Events schedule'>
+          {filtered.map((e) => {
+            const seatsLeft = Math.max(0, e.seats - e.registered);
+            const isRegistered = myIds.includes(e.id);
+            const isSoldOut = seatsLeft <= 0;
+            return (
+              <div key={e.id} className='schedule-row'>
+                <span className='muted tabular'>{formatEventDate(e.date)}</span>
+                <div>
+                  <Link to={`/events/${e.id}`} style={{ fontWeight: 650, color: 'var(--ink-primary)' }}>
+                    {e.title}
+                  </Link>
+                  <div className='muted' style={{ fontSize: 12.5 }}>{e.club}</div>
+                </div>
+                <span className='badge' style={{ width: 'fit-content' }}>{e.category}</span>
+                <span className='muted tabular'>
+                  {isSoldOut ? 'Sold out' : `${seatsLeft} / ${e.seats} left`}
+                </span>
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  {user ? (
+                    <button
+                      type='button'
+                      className={`btn btn-sm ${isRegistered ? 'btn-secondary' : 'btn-primary'}`}
+                      onClick={() => toggleRegister(e.id)}
+                      disabled={updatingId === e.id || (isSoldOut && !isRegistered)}
+                    >
+                      {updatingId === e.id ? 'Saving...' : isRegistered ? 'Cancel RSVP' : 'RSVP'}
+                    </button>
+                  ) : (
+                    <Link
+                      to='/login'
+                      state={{ from: location.pathname }}
+                      className='btn btn-secondary btn-sm'
+                    >
+                      Sign in
+                    </Link>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </section>
       )}
     </main>

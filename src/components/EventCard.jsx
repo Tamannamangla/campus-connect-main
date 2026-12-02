@@ -17,7 +17,7 @@ export default function EventCard({ event, isRegistered, isUpdating, onToggle })
   const deltaDays = daysUntil(event.date);
 
   return (
-    <article className='card event-card'>
+    <article className={`card event-card ${isRegistered ? 'event-card--registered' : ''}`}>
       <div className='card-top'>
         <span className={categoryBadgeClass(event.category)}>{event.category}</span>
         {isRegistered ? (
